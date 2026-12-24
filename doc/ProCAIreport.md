@@ -2,7 +2,7 @@
 
 `ProCAIreport.py` は、プログラミング C の提出物に含まれる AI 会話ログの HTML を調べ、学生側の発言回数と HTML への相対リンクを採点用 Excel の G 列（評価メモ）に記入するスクリプトです。
 
-このマニュアルは、保存先 `AIhtml/`、MOTW の追加、Excel のハイパーリンク書式、表示文字列の簡略化を反映した、2026 年 10 月 10 日の修正版に対応しています。
+このマニュアルは、フォルダ名に基づく出力名、保存先 `AIhtml/`、MOTW の追加、Excel のハイパーリンク書式、表示文字列の簡略化を反映した、2026 年 12 月 24 日の修正版に対応しています。
 
 ## 1. 動作環境
 
@@ -73,8 +73,27 @@ python3 ~/wslbin/ProCAIreport.py "/mnt/c/Users/nakano/授業資料/Programming C
 
 | 出力 | 内容 |
 | --- | --- |
-| `rptevaluation_AIreport.xlsx` | AI 利用の記録とリンクを G 列に記入した採点表 |
+| `rptevaluation_AIreport_c1_02.xlsx` など | AI 利用の記録とリンクを G 列に記入した採点表。対象フォルダ名から命名 |
 | `AIhtml/` | 英数字名にした HTML のコピーを置くフォルダ |
+
+### 出力 Excel の名前
+
+複数クラス・課題の採点表を Excel で同時に開けるよう、デフォルトのファイル名に処理対象フォルダを識別する文字列を付けます。
+
+| 処理対象フォルダ名 | デフォルトの出力名 |
+| --- | --- |
+| `ProgC2c1_02` | `rptevaluation_AIreport_c1_02.xlsx` |
+| `ProgC2c2_mid3` | `rptevaluation_AIreport_c2_mid3.xlsx` |
+| `ProgC2c1_fin4` | `rptevaluation_AIreport_c1_fin4.xlsx` |
+| `提出物` | `rptevaluation_AIreport_提出物.xlsx` |
+
+- フォルダ名が `ProgC2c{ClassNumber}_{Lesson}` の形式なら、`ProgC2` を除いた部分を付けます。クラスは `1` または `2`、課題は `01`～`13`、`mid1`～`mid4`、`fin1`～`fin4` に対応します。大文字・小文字を区別します。
+- それ以外の形式なら、対象フォルダ名全体を付けます。
+- 基準は引数 `directory` で指定した処理対象フォルダです。指定を省略すると現在のフォルダを使います。スクリプトの置き場所や入力 Excel の名前からは決めません。
+- 保存場所は従来どおり入力 Excel と同じフォルダです。`--xlsx` で別の場所の採点表を指定した場合も、名前は処理対象フォルダから、保存場所は入力 Excel から決めます。
+- `-o` / `--output` で出力先を明示した場合は、その指定を優先し、識別文字列を追加しません。
+
+### HTML のコピー名と配置
 
 HTML のコピー名は、元の名前に含まれる学籍番号・ユーザー ID・提出ファイル番号を維持し、後ろのタイトルを除いて作ります。番号を振り直す処理はしません。
 
@@ -165,7 +184,7 @@ AI利用(質問8回)（HTML 2件）
 | --- | --- | --- |
 | `directory` | ZIP を展開した親フォルダ | 現在の作業フォルダ |
 | `--xlsx PATH` | 入力の採点表を指定 | 親フォルダ直下の該当ファイルを自動選択 |
-| `-o PATH` / `--output PATH` | 出力 Excel のパスを指定 | 入力 Excel と同じ場所の `rptevaluation_AIreport.xlsx` |
+| `-o PATH` / `--output PATH` | 出力 Excel のパスを指定 | 入力 Excel と同じ場所。名前は対象フォルダから決定（例：`rptevaluation_AIreport_c1_02.xlsx`） |
 | `--force` | 既存の出力 Excel と、今回対象の HTML コピーを更新 | 異なる内容の既存ファイルは上書きしない |
 | `--counts PATH` | 手動補正用の JSON ファイルを指定 | HTML から自動判定 |
 | `-h` / `--help` | 使い方を表示 | — |
@@ -183,6 +202,8 @@ python3 ~/wslbin/ProCAIreport.py . --force
 MOTW 追加後の内容と一致する HTML コピーはそのまま使い、内容が変わった対象のコピーは更新します。今回の対象になっていない古いコピーは、自動では削除しません。
 
 ### 旧版から更新する
+
+固定名の `rptevaluation_AIreport.xlsx` は自動で移動・削除しません。再実行すると、対象フォルダ名を含む新しい名前で出力します。旧ファイルに採点済みの場合は、`--xlsx rptevaluation_AIreport.xlsx` を指定して、その内容を入力にしてください。新しい出力が既に存在する場合は、更新するために `--force` が必要です。
 
 旧版の `ProChtmlAI/` は自動で移動・削除しません。再実行すると、新しい `AIhtml/` にコピーを作り、出力 Excel のリンクを更新します。既存の Excel や HTML を更新する場合は `--force` を付けてください。採点済みの Excel を使う場合は、下の「生成済みの採点表に採点を書き込んだ後、AI 記録を更新する」の手順で採点内容を引き継ぎます。
 
@@ -203,14 +224,14 @@ python3 ~/wslbin/ProCAIreport.py . -o result/rptevaluation_AIreport.xlsx
 
 ### 生成済みの採点表に採点を書き込んだ後、AI 記録を更新する
 
-生成済みの `rptevaluation_AIreport.xlsx` に得点などを追記した後で、元の空の採点表を入力として `--force` を実行すると、出力に書き込んだ採点内容は引き継がれません。
+生成済みの採点表（例：`rptevaluation_AIreport_c1_02.xlsx`）に得点などを追記した後で、元の空の採点表を入力として `--force` を実行すると、出力に書き込んだ採点内容は引き継がれません。
 
 採点内容を引き継ぐには、採点済みの Excel を入力として明示し、別名に出力します。
 
 ```bash
 python3 ~/wslbin/ProCAIreport.py . \
-  --xlsx rptevaluation_AIreport.xlsx \
-  -o rptevaluation_AIreport_v2.xlsx
+  --xlsx rptevaluation_AIreport_c1_02.xlsx \
+  -o rptevaluation_AIreport_c1_02_v2.xlsx
 ```
 
 ## 8. 質問回数の手動補正

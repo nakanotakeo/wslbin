@@ -12,7 +12,10 @@ ZIP を通常どおり展開し、report_REP... フォルダと rptevaluation_RE
 
     python3 ../ProCAIreport.py
 
-出力は元の採点表と同じ場所の rptevaluation_AIreport.xlsx。
+出力は元の採点表と同じ場所の rptevaluation_AIreport_c1_02.xlsx など。
+処理対象フォルダ ProgC2c1_02 から c1_02 を取り出して出力名に付ける。
+ProgC2c2_mid3、ProgC2c1_fin4 も同様。想定形式以外はフォルダ名全体を付ける。
+フォルダ指定を省略した場合は現在のフォルダ名を使い、-o の明示指定を優先する。
 Excel と同じ場所に AIhtml/ を作り、HTML を英数字名でコピーする。
 例: S235023_us235023_02_日本語タイトル.html → AIhtml/S235023_us235023_02.html
 名前の学籍番号・ユーザー ID・提出ファイル番号を維持し、日本語タイトルを除く。
@@ -503,11 +506,19 @@ def update_workbook(source, output, logs, force=False):
     return len(changed)
 
 
+def default_output_name(directory):
+    """処理対象フォルダから、クラス・課題を識別できる出力名を作る。"""
+    name = directory.name
+    match = re.fullmatch(r'ProgC2(c[12]_(?:0[1-9]|1[0-3]|mid[1-4]|fin[1-4]))', name)
+    suffix = match.group(1) if match else name
+    return f'rptevaluation_AIreport_{suffix}.xlsx'
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('directory', nargs='?', default='.', type=Path, help='ZIP を展開したフォルダ（既定: 現在のフォルダ）')
     parser.add_argument('--xlsx', type=Path, help='採点表を明示指定（省略時は directory 内の rptevaluation_REP*.xlsx を選択）')
-    parser.add_argument('-o','--output', type=Path, help='出力パス（既定: 採点表と同じフォルダの rptevaluation_AIreport.xlsx）')
+    parser.add_argument('-o','--output', type=Path, help='出力パス（既定: 採点表と同じ場所。対象フォルダ ProgC2c1_02 なら rptevaluation_AIreport_c1_02.xlsx。想定形式以外はフォルダ名全体を付加）')
     parser.add_argument('--force', action='store_true', help='既存の出力 Excel と対象 HTML コピーを更新')
     parser.add_argument('--counts', type=Path, help='手動補正 JSON: {"HTML の directory からの相対パス": 回数または null}')
     args = parser.parse_args(argv)
@@ -522,7 +533,7 @@ def main(argv=None):
             source = candidates[0]
         else:
             raise ValueError(f'採点表が {len(candidates)} 件あります。--xlsx で 1 件を指定してください。')
-        output = args.output.resolve() if args.output else source.parent/'rptevaluation_AIreport.xlsx'
+        output = args.output.resolve() if args.output else source.parent/default_output_name(directory)
         folders = sorted(p for p in directory.iterdir() if p.is_dir() and re.fullmatch(r'report_REP[_0-9]+',p.name))
         if not folders:
             raise ValueError('report_REP... フォルダがありません。ZIP を展開した親フォルダを指定してください。')
