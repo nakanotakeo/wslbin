@@ -1,8 +1,9 @@
 #!/bin/bash
 # Run Windows .exe submissions from WSL after ProCcompile.sh.
-# Usage: bash ProCexec.sh [--stdin=FILE] [BUILD_DIRECTORY]
+# Usage: bash ProCexec.sh [--stdin=FILE [--stdin2=FILE]] [BUILD_DIRECTORY]
 # Default build directory: ./build; default stdin: /dev/null (EOF).
 # With --stdin, every executable receives the entire file independently.
+# With --stdin2, run each executable again with the second file in a new process.
 # Executables run in BUILD_DIRECTORY; exec.log/exec.pdf go in the caller's cwd.
 # Source and program output are assumed to be UTF-8; nkf is not required.
 # exec.log is overwritten. PDF conversion is optional (requires LibreOffice).
@@ -12,10 +13,12 @@ set -euo pipefail
 
 usage() {
     cat <<'EOS'
-Usage: bash ProCexec.sh [--stdin=FILE] [BUILD_DIRECTORY]
+Usage: bash ProCexec.sh [--stdin=FILE [--stdin2=FILE]] [BUILD_DIRECTORY]
 
   --stdin=FILE   Supply the same input file to every executable.
   --stdin FILE  Equivalent spelling.
+  --stdin2=FILE Run every executable a second time with this file (requires --stdin).
+  --stdin2 FILE Equivalent spelling.
   -h, --help    Show this help.
   --            End options (for a directory name beginning with '-').
 
@@ -32,6 +35,8 @@ die() {
 
 INPUT=/dev/null
 HAS_STDIN=0
+INPUT2=
+HAS_STDIN2=0
 BUILDDIR=build
 HAS_BUILDDIR=0
 OPTIONS=1
@@ -56,6 +61,23 @@ while (( $# > 0 )); do
                 shift 2
                 continue
                 ;;
+            --stdin2=*)
+                (( HAS_STDIN2 == 0 )) || die 'Specify --stdin2 only once.'
+                INPUT2=${1#--stdin2=}
+                [[ -n $INPUT2 ]] || die '--stdin2 requires a file name.'
+                HAS_STDIN2=1
+                shift
+                continue
+                ;;
+            --stdin2)
+                (( HAS_STDIN2 == 0 )) || die 'Specify --stdin2 only once.'
+                (( $# >= 2 )) || die '--stdin2 requires a file name.'
+                [[ -n $2 && $2 != --* ]] || die '--stdin2 requires a file name (use --stdin2=FILE for a name beginning with --).'
+                INPUT2=$2
+                HAS_STDIN2=1
+                shift 2
+                continue
+                ;;
             --) OPTIONS=0; shift; continue ;;
             -*) die "Unknown option: $1" ;;
         esac
@@ -68,11 +90,23 @@ done
 
 LOGDIR=$(pwd -P)
 LOGFILE="$LOGDIR/exec.log"
+if (( HAS_STDIN2 && ! HAS_STDIN )); then
+    die '--stdin2 requires --stdin.'
+fi
 if (( HAS_STDIN )); then
     [[ -f $INPUT && -r $INPUT ]] || die "Input file not readable: $INPUT"
     INPUT=$(realpath -- "$INPUT")
     # Do not overwrite the input when opening the log (including hard links).
     [[ ! $INPUT -ef $LOGFILE ]] || die 'Input file must not be the output log.'
+fi
+if (( HAS_STDIN2 )); then
+    [[ -f $INPUT2 && -r $INPUT2 ]] || die "Input file not readable: $INPUT2"
+    INPUT2=$(realpath -- "$INPUT2")
+    [[ ! $INPUT2 -ef $LOGFILE ]] || die 'Second input file must not be the output log.'
+fi
+inputs=("$INPUT")
+if (( HAS_STDIN2 )); then
+    inputs+=("$INPUT2")
 fi
 [[ -d $BUILDDIR ]] || die "Build directory not found: $BUILDDIR"
 BUILDDIR=$(cd -- "$BUILDDIR" && pwd -P)
@@ -87,6 +121,9 @@ if (( HAS_STDIN )); then
 else
     printf '[Stdin: none (EOF)]\n' >> "$LOGFILE"
 fi
+if (( HAS_STDIN2 )); then
+    printf '[Stdin2 file: %s]\n' "$INPUT2" >> "$LOGFILE"
+fi
 
 failed=0
 for compc in "${sources[@]}"; do
@@ -95,7 +132,7 @@ for compc in "${sources[@]}"; do
     {
         printf '\n=======%s=======\n' "$name"
         cat -- "$compc"
-        printf '\n======================\n[Run %s]\n' "$compexe"
+        printf '\n======================\n'
     } >> "$LOGFILE"
 
     if [[ ! -f "$BUILDDIR/$compexe" ]]; then
@@ -105,14 +142,24 @@ for compc in "${sources[@]}"; do
         continue
     fi
 
-    printf 'Run %s\n' "$compexe"
-    status=0
-    (cd -- "$BUILDDIR" && "./$compexe" < "$INPUT") >> "$LOGFILE" 2>&1 || status=$?
-    printf '\n[Exit status: %s]\n' "$status" >> "$LOGFILE"
-    if (( status != 0 )); then
-        failed=1
-        printf '%s exited with status %s\n' "$compexe" "$status" >&2
-    fi
+    for input_index in "${!inputs[@]}"; do
+        session=$((input_index + 1))
+        if (( HAS_STDIN2 )); then
+            printf 'Run %s (session %s/2)\n' "$compexe" "$session"
+            printf '\n[Run %s (session %s/2)]\n[Stdin file: %s]\n' \
+                "$compexe" "$session" "${inputs[$input_index]}" >> "$LOGFILE"
+        else
+            printf 'Run %s\n' "$compexe"
+            printf '[Run %s]\n' "$compexe" >> "$LOGFILE"
+        fi
+        status=0
+        (cd -- "$BUILDDIR" && "./$compexe" < "${inputs[$input_index]}") >> "$LOGFILE" 2>&1 || status=$?
+        printf '\n[Exit status: %s]\n' "$status" >> "$LOGFILE"
+        if (( status != 0 )); then
+            failed=1
+            printf '%s (session %s) exited with status %s\n' "$compexe" "$session" "$status" >&2
+        fi
+    done
 done
 
 printf 'Log: %s\n' "$LOGFILE"
