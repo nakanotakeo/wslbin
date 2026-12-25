@@ -4,7 +4,7 @@ A collection of small tools for WSL
 ## Tools for C programming Classes
 
 * ProCcompile.sh : Compiles C source files in the specified directory using gcc-mingw.
-* ProCexec.sh : Executes compiled binaries and outputs the results to a single log file.
+* ProCexec.sh : Executes compiled binaries and logs results; use `--stdin=FILE` and optional `--stdin2=FILE` for one or two separate input sessions per binary.
 * ProCjoinWord2pdf.py : Merge submitted docx files into single pdf file.
 * ProCAIreport.py : Adds AI chat counts and log links to the grading Excel book.
 
