@@ -43,7 +43,7 @@ if [[ $FOLDER == "$OUTDIR" ]]; then
 fi
 
 shopt -s nullglob
-sources=("$FOLDER"/*.c)
+sources=("$FOLDER"/*.[cC])
 if (( ${#sources[@]} == 0 )); then
     printf 'No .c files found in: %s\n' "$FOLDER" >&2
     exit 2
